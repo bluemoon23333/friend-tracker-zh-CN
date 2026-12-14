@@ -1,8 +1,6 @@
 import { App, Modal, Notice } from "obsidian";
 import type FriendTracker from "@/main";
 import { stringifyYaml } from "obsidian";
-import { VIEW_TYPE_FRIEND_TRACKER } from "@/views/FriendTrackerView";
-import { FriendTrackerView } from "@/views/FriendTrackerView";
 import { createBirthdayInput, createRelationshipInput } from "@/components/ContactFields";
 import { parseAliases } from "@/utils/aliases";
 
@@ -102,9 +100,12 @@ export class AddContactModal extends Modal {
 
 		form.addEventListener("submit", (e) => {
 			e.preventDefault();
-			const data: Record<string, string | string[]> = {
-				name: nameInput.value,
-			};
+			const name = nameInput.value.trim();
+			if (!name || /[\\/]/.test(name)) {
+				new Notice("请填写姓名，姓名中不能包含路径分隔符。");
+				return;
+			}
+			const data: Record<string, string | string[]> = { name };
 
 			const aliases = parseAliases(aliasesInput.value);
 			if (aliases.length > 0) data.aliases = aliases;
@@ -114,10 +115,10 @@ export class AddContactModal extends Modal {
 					"生日填写有误：月份和日期请使用类似 08-16 的写法，年份请填 4 位数字。"
 				);
 				return;
-}
+			}
 
-const birthday = birthdayInput.getValue();
-if (birthday) data.birthday = birthday;
+			const birthday = birthdayInput.getValue();
+			if (birthday) data.birthday = birthday;
 			if (emailInput.value) data.email = emailInput.value;
 			if (phoneInput.value) data.phone = phoneInput.value;
 			if (relationshipInput.value) {
@@ -142,10 +143,7 @@ if (birthday) data.birthday = birthday;
 				}
 			}
 
-			if (data.name) {
-				this.onSubmit(data);
-				this.close();
-			}
+			void this.onSubmit(data);
 		});
 	}
 
@@ -153,34 +151,14 @@ if (birthday) data.birthday = birthday;
 		const fileName = `${data.name}.md`;
 		const filePath = `${this.plugin.settings.contactsFolder}/${fileName}`;
 
-		// Ensure folder exists before creating contact
-		const folder = this.plugin.settings.contactsFolder;
-		if (!this.app.vault.getFolderByPath(folder)) {
-			await this.app.vault.createFolder(folder);
-		}
-
-		// Create YAML frontmatter
-		const yaml = stringifyYaml(data);
-		const fileContent = `---\n${yaml}\n---\n`;
-
 		try {
-			await this.app.vault.create(filePath, fileContent);
-
-			// Wait a moment for the file to be indexed
-			await new Promise((resolve) => setTimeout(resolve, 300));
-
-			// Refresh the Friend Tracker view
-			const friendTrackerLeaves = this.app.workspace.getLeavesOfType(
-				VIEW_TYPE_FRIEND_TRACKER
-			);
-
-			for (const leaf of friendTrackerLeaves) {
-				const view = leaf.view;
-				if (view instanceof FriendTrackerView) {
-					await view.refresh();
-					break;
-				}
+			const folder = this.plugin.settings.contactsFolder;
+			if (!this.app.vault.getFolderByPath(folder)) {
+				await this.app.vault.createFolder(folder);
 			}
+			const fileContent = "---\n" + stringifyYaml(data) + "\n---\n";
+			await this.app.vault.create(filePath, fileContent);
+			this.close();
 
 			new Notice(`已创建联系人：${data.name}`);
 		} catch (error) {

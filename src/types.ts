@@ -25,6 +25,7 @@ export interface FriendTrackerSettings {
 	mentionsSortOrder: MentionSortOrder;
 	mentionsSearchScope: MentionSearchScope;
 	mentionsFolder: string;
+	mentionsExcludedHeadings: string[];
 }
 
 export interface Contact {
@@ -66,4 +67,5 @@ export const DEFAULT_SETTINGS: FriendTrackerSettings = {
 	mentionsSortOrder: "mtime-desc",
 	mentionsSearchScope: "vault",
 	mentionsFolder: "",
+	mentionsExcludedHeadings: [],
 };

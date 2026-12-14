@@ -10,11 +10,7 @@ export class InteractionView {
 			cls: "contact-interactions-list",
 		});
 
-		const sortedInteractions = [...interactions].sort(
-			(a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-		);
-
-		sortedInteractions.forEach((interaction, index) => {
+		interactions.forEach((interaction, index) => {
 			this.createInteractionItem(interactionsList, interaction, index);
 		});
 	}

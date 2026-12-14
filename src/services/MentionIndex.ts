@@ -1,5 +1,6 @@
 import type FriendTracker from "@/main";
-import type { ContactWithCountdown, MentionSearchScope } from "@/types";
+import { compileHeadingRules, getMentionScope, mentionLines } from "@/utils/mentions";
+import type { ContactWithCountdown } from "@/types";
 import { parseDateFromName } from "@/utils/dates";
 
 export interface MentionSummary {
@@ -16,59 +17,37 @@ function escapeRegExp(text: string): string {
 // 提及索引：一次性扫描整个库（或指定文件夹），算出每个联系人最近一次被提及的信息
 // 结果会被缓存，库内容变化时通过 invalidate() 标记失效
 export class MentionIndex {
-	private summaries = new Map<string, MentionSummary>();
-	private cacheKey = "";
-	private dirty = true;
+	private cache?: { key: string; result: Promise<Map<string, MentionSummary>> };
 
 	constructor(private plugin: FriendTracker) {}
 
-	// 库内容变化时调用，下次获取时重建
 	invalidate() {
-		this.dirty = true;
+		this.cache = undefined;
 	}
 
-	async getSummaries(
-		contacts: ContactWithCountdown[]
-	): Promise<Map<string, MentionSummary>> {
-		const { scope, folder } = this.getScope();
-		const cacheKey = [
-			scope,
-			folder,
-			contacts
-				.map(
-					(contact) =>
-						`${contact.file.path}\u0000${contact.name}\u0000${contact.aliases.join(
-							"\u0001"
-						)}`
-				)
-				.join("\u0002"),
-		].join("\u0003");
-
-		if (!this.dirty && this.cacheKey === cacheKey) {
-			return this.summaries;
-		}
-
-		this.summaries = await this.build(contacts, scope, folder);
-		this.cacheKey = cacheKey;
-		this.dirty = false;
-
-		return this.summaries;
-	}
-
-	private getScope(): { scope: MentionSearchScope; folder: string } {
+	getSummaries(contacts: ContactWithCountdown[]): Promise<Map<string, MentionSummary>> {
 		const settings = this.plugin.settings;
-		const scope = settings.mentionsSearchScope || "vault";
-		const folder = (settings.mentionsFolder || "")
-			.trim()
-			.replace(/^\/+|\/+$/g, "");
+		const scope = getMentionScope(settings);
+		const rules = compileHeadingRules(settings.mentionsExcludedHeadings);
+		const key = JSON.stringify([
+			scope, [...rules],
+			contacts.map(c => [c.file.path, c.name, c.aliases]),
+		]);
+		if (this.cache?.key === key) return this.cache.result;
 
-		return { scope, folder };
+		// 复用进行中的扫描。失效后，旧扫描的完成不会覆盖新缓存。
+		const result = this.build(contacts, scope, rules);
+		this.cache = { key, result };
+		void result.catch(() => {
+			if (this.cache?.result === result) this.invalidate();
+		});
+		return result;
 	}
 
 	private async build(
 		contacts: ContactWithCountdown[],
-		scope: MentionSearchScope,
-		folder: string
+		{ scope, folder }: ReturnType<typeof getMentionScope>,
+		rules: ReadonlySet<string>
 	): Promise<Map<string, MentionSummary>> {
 		const summaries = new Map<string, MentionSummary>();
 
@@ -109,58 +88,29 @@ export class MentionIndex {
 				if (!file.path.startsWith(folder + "/")) continue;
 			}
 
-			const content = await this.plugin.app.vault.cachedRead(file);
-			const time = parseDateFromName(file.basename) ?? file.stat.mtime;
-			const source = file.basename;
-
-			const lines = content.split("\n");
-
-			// check = 还没判断文件是否以 YAML 前置元数据开头
-			let state: "check" | "frontmatter" | "body" = "check";
-			let inCodeBlock = false;
-
-			for (let index = 0; index < lines.length; index++) {
-				const line = lines[index];
-
-				if (state === "check") {
-					state = line.trim() === "---" ? "frontmatter" : "body";
-				}
-
-				// 跳过 YAML 前置元数据
-				if (state === "frontmatter") {
-					if (index > 0 && line.trim() === "---") {
-						state = "body";
-					}
-					continue;
-				}
-
-				// 跳过代码块
-				if (line.trim().startsWith("```")) {
-					inCodeBlock = !inCodeBlock;
-					continue;
-				}
-				if (inCodeBlock) continue;
-
-				const matchedTerms = new Set<string>();
-				pattern.lastIndex = 0;
-				let match = pattern.exec(line);
-				while (match !== null) {
+			let content: string;
+			try {
+				content = await this.plugin.app.vault.cachedRead(file);
+			} catch (error) {
+				console.warn("跳过无法读取的笔记", file.path, error);
+				continue;
+			}
+			const matchedTerms = new Set<string>();
+			for (const { text } of mentionLines(content, rules)) {
+				let match: RegExpExecArray | null;
+				while ((match = pattern.exec(text)) !== null) {
 					matchedTerms.add(match[0].toLowerCase());
-					if (pattern.lastIndex === match.index) {
-						pattern.lastIndex++;
-					}
-					match = pattern.exec(line);
 				}
+			}
 
-				for (const term of matchedTerms) {
-					const paths = termMap.get(term);
-					if (!paths) continue;
-
-					for (const path of paths) {
-						const existing = summaries.get(path);
-						if (!existing || time > existing.time) {
-							summaries.set(path, { time, source });
-						}
+			if (!matchedTerms.size) continue;
+			const source = file.basename;
+			const time = parseDateFromName(source) ?? file.stat.mtime;
+			for (const term of matchedTerms) {
+				for (const path of termMap.get(term) ?? []) {
+					const existing = summaries.get(path);
+					if (!existing || time > existing.time) {
+						summaries.set(path, { time, source });
 					}
 				}
 			}

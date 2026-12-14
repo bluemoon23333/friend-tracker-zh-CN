@@ -5,53 +5,50 @@ import {
 	TFile,
 	setIcon,
 	parseYaml,
+	getFrontMatterInfo,
+	ViewStateResult,
 	MarkdownRenderer,
 } from "obsidian";
 import type FriendTracker from "@/main";
-import { ContactFields, createBirthdayInput } from "@/components/ContactFields";
+import { createBirthdayInput, createRelationshipInput } from "@/components/ContactFields";
 import { InteractionView } from "@/components/InteractionView";
 import { MentionsView } from "@/components/MentionsView";
 import type { Interaction } from "@/types";
 import { AddFieldModal } from "@/modals/AddFieldModal";
 import { InteractionModal } from "@/modals/InteractionModal";
-import { VIEW_TYPE_FRIEND_TRACKER } from "@/views/FriendTrackerView";
-import { FriendTrackerView } from "@/views/FriendTrackerView";
 import { STANDARD_FIELDS, SYSTEM_FIELDS, getFieldLabel } from "@/constants";
 import { formatBirthdayText, parseBirthday } from "@/utils/birthday";
 import { formatAliases, parseAliases } from "@/utils/aliases";
 
 export const VIEW_TYPE_CONTACT_PAGE = "contact-page-view";
 
+interface ContactData {
+	[key: string]: unknown;
+	name?: string;
+	birthday?: string;
+	notes?: string;
+	interactions?: Interaction[];
+}
+
 export class ContactPageView extends ItemView {
 	private _file: TFile | null = null;
-	private contactData: any = {};
-	private contactFields: ContactFields;
+	private contactData: ContactData = {};
+	icon = "user";
+	navigation = false;
 	private interactionView: InteractionView;
 	private mentionsView: MentionsView;
-	public plugin: FriendTracker;
 	private activeTab: "notes" | "interactions" | "markdown";
 
-	public getRelationshipTypes(): string[] {
-		return this.plugin.settings.relationshipTypes;
-	}
-
-	public async addRelationshipType(
-		type: string,
-		existingTypes?: string[]
-	): Promise<void> {
-		this.plugin.settings.relationshipTypes = [
-			...(existingTypes || this.plugin.settings.relationshipTypes),
-			type,
-		];
-		await this.plugin.saveSettings();
-	}
-
-	constructor(leaf: WorkspaceLeaf, private _plugin: FriendTracker) {
+	constructor(leaf: WorkspaceLeaf, public plugin: FriendTracker) {
 		super(leaf);
-		this.plugin = _plugin;
-		this.contactFields = new ContactFields(this);
+		this.contentEl.addClass("friend-tracker-contact");
 		this.interactionView = new InteractionView(this);
 		this.mentionsView = new MentionsView(this);
+	}
+
+	async onOpen() {
+		this.register(() => this.mentionsView.cancel());
+		await this.plugin.settingsReady;
 		this.activeTab = this.plugin.settings.defaultActiveTab;
 	}
 
@@ -67,10 +64,16 @@ export class ContactPageView extends ItemView {
 		return this._file;
 	}
 
-	async setState(state: any, result: any) {
-		const file = this.app.vault.getFileByPath(state.filePath);
+	async setState(state: { filePath?: string }, result: ViewStateResult) {
+		const file = state?.filePath
+			? this.app.vault.getFileByPath(state.filePath)
+			: null;
 		if (file) {
 			await this.setFile(file);
+		} else {
+			this._file = null;
+			this.contactData = {};
+			this.render();
 		}
 		await super.setState(state, result);
 	}
@@ -83,26 +86,30 @@ export class ContactPageView extends ItemView {
 	}
 
 	async setFile(file: TFile) {
+		this.mentionsView.cancel();
+		this.contentEl.empty();
 		this._file = file;
-		const currentFilePath = file.path;
 		try {
 			const content = await this.app.vault.read(file);
 			// Only update if this._file is still the same file
-			if (this._file?.path !== currentFilePath) return;
-			const yamlMatch = content.match(/^---\n([\s\S]*?)\n---/);
-			this.contactData = yamlMatch ? parseYaml(yamlMatch[1]) : {};
+			if (this._file !== file) return;
+			const { frontmatter } = getFrontMatterInfo(content);
+			this.contactData = frontmatter ? parseYaml(frontmatter) : {};
+			this.sortInteractions();
 		} catch (error) {
+			if (this._file !== file) return;
 			console.error(`读取联系人文件出错：${file.path}`, error);
 			this.contactData = {};
 		}
 		// Only render if still the same file
-		if (this._file?.path === currentFilePath) {
+		if (this._file === file) {
 			this.render();
 		}
 	}
 
 	render() {
-		const container = this.containerEl.children[1] as HTMLElement;
+		const container = this.contentEl;
+		this.mentionsView.cancel();
 		container.empty();
 
 		if (!this.contactData || !this.contactData.name) {
@@ -123,10 +130,7 @@ export class ContactPageView extends ItemView {
 		this.renderNameSection(nameContainer);
 
 		// Info section (always visible)
-		const infoSection = container.createEl("div", {
-			cls: "contact-info-section",
-		});
-		this.renderInfoSection(infoSection);
+		this.renderInfoSection(container);
 
 		// Tabs container
 		const tabsContainer = container.createEl("div", {
@@ -142,7 +146,7 @@ export class ContactPageView extends ItemView {
 			},
 			{
 				id: "markdown" as const,
-				icon: "document",
+				icon: "file-text",
 				label: "Markdown",
 			},
 		];
@@ -207,12 +211,14 @@ export class ContactPageView extends ItemView {
 		});
 
 		const editButton = editContainer.createEl("button", {
+			attr: { "aria-label": "编辑姓名" },
 			cls: "friend-tracker-button button-icon contact-name-edit",
 		});
 		setIcon(editButton, "pencil");
 
 		// Add age display if birthday exists
-		const parsedBirthday = parseBirthday(this.contactData.birthday);
+		const birthday = this.contactData.birthday ?? "";
+		const parsedBirthday = parseBirthday(birthday);
 		if (parsedBirthday) {
 			const birthYear = parsedBirthday.year;
 			const birthMonth = parsedBirthday.month;
@@ -221,9 +227,7 @@ export class ContactPageView extends ItemView {
 			// 只有知道出生年份时才显示年龄
 			if (birthYear) {
 				const ageText =
-					this.plugin.contactOperations.calculateDetailedAge(
-						this.contactData.birthday
-					);
+					this.plugin.contactOperations.calculateDetailedAge(birthday);
 				if (ageText) {
 					nameDisplay.createEl("span", {
 						text: ageText,
@@ -270,9 +274,7 @@ export class ContactPageView extends ItemView {
 				cls: "contact-age-display",
 			});
 
-			const daysUntil = this.calculateDaysUntilBirthday(
-				this.contactData.birthday
-			);
+			const daysUntil = this.plugin.contactOperations.calculateDaysUntilBirthday(birthday);
 			if (daysUntil !== null) {
 				const countdownContainer = nameDisplay.createEl("div", {
 					cls: "contact-birthday-countdown",
@@ -317,7 +319,8 @@ export class ContactPageView extends ItemView {
 			if (!nameInput.classList.contains("editing")) {
 				nameText.classList.add("editing");
 				nameInput.classList.add("editing");
-				setIcon(editButton, "checkmark");
+				editButton.setAttr("aria-label", "保存姓名");
+				setIcon(editButton, "check");
 				nameInput.focus();
 			} else {
 				saveNameChange();
@@ -325,88 +328,40 @@ export class ContactPageView extends ItemView {
 		});
 
 		const saveNameChange = async () => {
-			if (!this._file) return;
-			const newName = nameInput.value.trim();
-			if (newName) {
-				this.contactData.name = nameInput.value;
-				await this.saveContactData();
-
-				// Rename the file
-				if (this._file.parent) {
-					const newPath = `${this._file.parent.path}/${newName}.md`;
-					try {
-						await this.app.fileManager.renameFile(
-							this._file,
-							newPath
-						);
-						new Notice(`已更新联系人姓名`);
-
-						// Refresh Friend Tracker view
-						const friendTrackerLeaves =
-							this.app.workspace.getLeavesOfType(
-								VIEW_TYPE_FRIEND_TRACKER
-							);
-						for (const leaf of friendTrackerLeaves) {
-							const view = await leaf.view;
-							if (view instanceof FriendTrackerView) {
-								await view.refresh();
-								break;
-							}
-						}
-					} catch (error) {
-						new Notice(`更新文件名出错：${error}`);
-					}
+			const file = this._file;
+			if (!file || editButton.disabled) return;
+			const name = nameInput.value.trim();
+			if (/[\\/]/.test(name)) {
+				new Notice("姓名不能包含路径分隔符。");
+				return;
+			}
+			if (name && name !== this.contactData.name && file.parent) {
+				editButton.disabled = nameInput.disabled = true;
+				try {
+					const path = file.parent.path + "/" + name + ".md";
+					if (file.path !== path) await this.app.fileManager.renameFile(file, path);
+					await this.app.fileManager.processFrontMatter(file, data => {
+						data.name = name;
+					});
+					if (this._file !== file) return;
+					this.contactData.name = name;
+					this.refreshInteractions();
+					new Notice("已更新联系人姓名");
+				} catch (error) {
+					new Notice("更新姓名失败：" + error);
+					return;
+				} finally {
+					editButton.disabled = nameInput.disabled = false;
 				}
 			}
-			nameText.textContent = nameInput.value || "未命名联系人";
+			nameText.textContent = nameInput.value = this.contactData.name ?? "";
 			nameText.classList.remove("editing");
 			nameInput.classList.remove("editing");
+			editButton.setAttr("aria-label", "编辑姓名");
 			setIcon(editButton, "pencil");
 		};
 
 		nameInput.addEventListener("change", saveNameChange);
-	}
-
-	private calculateDetailedAge(birthday: string): string {
-		const birthDate = new Date(birthday + "T00:00:00Z");
-		const today = new Date();
-
-		// Reset times to midnight UTC to ensure consistent date comparison
-		const todayUTC = new Date(
-			Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
-		);
-
-		let years = todayUTC.getUTCFullYear() - birthDate.getUTCFullYear();
-		let months = todayUTC.getUTCMonth() - birthDate.getUTCMonth();
-		let days = todayUTC.getUTCDate() - birthDate.getUTCDate();
-
-		// Adjust for negative days
-		if (days < 0) {
-			months--;
-			// Get last day of previous month
-			const lastMonth = new Date(
-				Date.UTC(todayUTC.getFullYear(), todayUTC.getMonth(), 0)
-			);
-			days += lastMonth.getUTCDate();
-		}
-
-		// Adjust for negative months
-		if (months < 0) {
-			years--;
-			months += 12;
-		}
-
-		// Format the output
-		if (days === 0) {
-			return `${years} 岁 ${months} 个月`;
-		}
-		return `${years} 岁 ${months} 个月 ${days} 天`;
-	}
-
-	private calculateDaysUntilBirthday(birthday: string): number | null {
-		return this.plugin.contactOperations.calculateDaysUntilBirthday(
-			birthday
-		);
 	}
 
 	private getZodiacSign(month: number, day: number): string {
@@ -562,7 +517,7 @@ export class ContactPageView extends ItemView {
 					this.createInfoField(
 						fieldsContainer,
 						field,
-						this.contactData[field]
+						this.contactData[field] as string
 					);
 				});
 
@@ -594,9 +549,8 @@ export class ContactPageView extends ItemView {
 				text: "完成",
 			});
 
-			doneButton.addEventListener("click", async () => {
-				await this.saveContactData();
-				renderViewMode();
+			doneButton.addEventListener("click", () => {
+				this.render();
 			});
 		};
 
@@ -643,15 +597,20 @@ export class ContactPageView extends ItemView {
 			return;
 		}
 
+		if (field === "relationship") {
+			const relationshipInput = createRelationshipInput(fieldContainer, this.plugin, value, (newValue) => {
+				void this.updateContactData(field, newValue);
+			});
+			relationshipInput.className = "contact-field-input";
+			return;
+		}
+
 		const input = fieldContainer.createEl("input", {
 			cls: "contact-field-input",
 			attr: {
 				type: "text",
 				placeholder: `输入${getFieldLabel(field)}`,
 				value: value || "",
-				...(field === "relationship" && {
-					list: "relationship-types",
-				}),
 			},
 		});
 
@@ -684,15 +643,24 @@ export class ContactPageView extends ItemView {
 
 		notesInput.addEventListener("change", async () => {
 			if (!this._file) return;
-			this.contactData.notes = notesInput.value;
-			await this.saveContactData();
+			await this.updateContactData("notes", notesInput.value);
 		});
+	}
+
+	refreshInteractions() {
+		if (this.activeTab !== "interactions") return;
+		const container = this.contentEl.querySelector<HTMLElement>(".contact-content");
+		if (container) {
+			this.mentionsView.cancel();
+			container.empty();
+			this.renderInteractionsSection(container);
+		}
 	}
 
 	private renderInteractionsSection(container: HTMLElement) {
 		if (this.plugin.settings.interactionMode === "mentions") {
-			const name = this.contactData.name || this._file?.basename || "";
-			const aliases = parseAliases(this.contactData.aliases);
+			const name = String(this.contactData.name || this._file?.basename || "");
+			const aliases = parseAliases(this.contactData.aliases ?? this.contactData.alias);
 			void this.mentionsView.render(container, [name, ...aliases]);
 			return;
 		}
@@ -743,9 +711,17 @@ export class ContactPageView extends ItemView {
 		});
 
 		// Add helper text if no markdown content
-		const content = await this.app.vault.read(this._file);
-		const extrasContent =
-			content.split(/^---\n([\s\S]*?)\n---/).pop() || "";
+		const file = this._file;
+		let content: string;
+		try {
+			content = await this.app.vault.cachedRead(file);
+		} catch (error) {
+			console.warn("读取联系人正文失败", file.path, error);
+			extrasSection.setText("无法读取联系人正文。");
+			return;
+		}
+		if (this._file !== file) return;
+		const extrasContent = content.slice(getFrontMatterInfo(content).contentStart);
 
 		if (!extrasContent.trim()) {
 			headerContainer.createEl("div", {
@@ -764,10 +740,6 @@ export class ContactPageView extends ItemView {
 		});
 
 		try {
-			const content = await this.app.vault.read(this._file);
-			const extrasContent =
-				content.split(/^---\n([\s\S]*?)\n---/).pop() || "";
-
 			if (extrasContent.trim()) {
 				const contentDiv = extrasSection.createEl("div", {
 					cls: "contact-extras-content",
@@ -821,31 +793,25 @@ export class ContactPageView extends ItemView {
 		textarea.classList.remove("measuring");
 	}
 
-	async saveContactData() {
-		if (!this._file) return;
-
-		// Sort interactions by date in descending order (newest first)
-		if (this.contactData.interactions) {
+	private sortInteractions() {
+		if (Array.isArray(this.contactData.interactions)) {
 			this.contactData.interactions.sort(
 				(a: Interaction, b: Interaction) =>
 					new Date(b.date).getTime() - new Date(a.date).getTime()
 			);
 		}
+	}
 
-		await this.app.fileManager.processFrontMatter(
-			this._file,
-			(frontmatter) => {
-				Object.assign(frontmatter, this.contactData);
-			}
-		);
+	private async saveInteractions() {
+		this.sortInteractions();
+		await this.updateContactData("interactions", this.contactData.interactions ?? []);
 	}
 
 	// Modal methods
 	private async openAddFieldModal() {
 		const modal = new AddFieldModal(this.app, async (fieldName) => {
-			if (!this.contactData[fieldName]) {
-				this.contactData[fieldName] = "";
-				await this.saveContactData();
+			if (!(fieldName in this.contactData)) {
+				await this.updateContactData(fieldName, "");
 				this.render();
 			} else {
 				new Notice("该字段已存在！");
@@ -863,7 +829,7 @@ export class ContactPageView extends ItemView {
 					this.contactData.interactions = [];
 				}
 				this.contactData.interactions.push({ date, text });
-				await this.saveContactData();
+				await this.saveInteractions();
 				this.render();
 			}
 		);
@@ -882,7 +848,7 @@ export class ContactPageView extends ItemView {
 					this.contactData.interactions = [];
 				}
 				this.contactData.interactions[index] = { date, text };
-				await this.saveContactData();
+				await this.saveInteractions();
 				this.render();
 			}
 		);
@@ -890,13 +856,19 @@ export class ContactPageView extends ItemView {
 	}
 
 	public async deleteInteraction(index: number) {
+		if (!this.contactData.interactions) return;
 		this.contactData.interactions.splice(index, 1);
-		await this.saveContactData();
+		await this.saveInteractions();
 		this.render();
 	}
 
-	async updateContactData(field: string, value: string | string[]) {
+	private async updateContactData(field: string, value: string | string[] | Interaction[]) {
+		const file = this._file;
+		if (!file) return;
 		this.contactData[field] = value;
-		await this.saveContactData();
+		// 只提交当前字段，保留用户在 Markdown 编辑器中更新的其他属性。
+		await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
+			frontmatter[field] = value;
+		});
 	}
 }

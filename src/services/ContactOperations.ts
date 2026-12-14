@@ -1,4 +1,4 @@
-import { Notice, TFile, parseYaml } from "obsidian";
+import { TFile, getFrontMatterInfo, parseYaml } from "obsidian";
 import type FriendTracker from "@/main";
 import type { ContactWithCountdown } from "@/types";
 import { parseBirthday } from "@/utils/birthday";
@@ -11,42 +11,38 @@ import {
 export class ContactOperations {
 	constructor(private plugin: FriendTracker) {}
 
-	async getContacts(): Promise<ContactWithCountdown[]> {
+	async getContacts({ includeMentions = true } = {}): Promise<ContactWithCountdown[]> {
 		const folder = this.plugin.settings.contactsFolder;
 		const vault = this.plugin.app.vault;
 		const folderPath = vault.getFolderByPath(folder);
 
-		if (!folderPath) {
-			new Notice("未找到好友追踪文件夹。");
-			return [];
-		}
+		if (!folderPath) return [];
 
-		const files = folderPath.children.filter(
-			(file) => file instanceof TFile
-		);
 		const contacts: ContactWithCountdown[] = [];
 
-		for (const file of files) {
-			if (!(file instanceof TFile)) continue;
+		for (const file of folderPath.children) {
+			if (!(file instanceof TFile) || file.extension !== "md") continue;
 
 			try {
-				// Read the file content directly instead of relying on metadata cache
-				const content = await vault.read(file);
-				const yamlMatch = content.match(/^---\n([\s\S]*?)\n---/);
+				const content = await vault.cachedRead(file);
+				const { frontmatter } = getFrontMatterInfo(content);
+				if (frontmatter) {
+					const metadata = parseYaml(frontmatter);
+					if (!metadata || typeof metadata !== "object") continue;
 
-				if (yamlMatch) {
-					const metadata = parseYaml(yamlMatch[1]);
-
-					const manualInteractionDate =
-						metadata.interactions?.length > 0
-							? metadata.interactions[0].date
-							: null;
-					const manualInteractionTime = parseDateToLocalMidnight(
-						manualInteractionDate
-					);
+					// 外部编辑过的互动数组不一定按日期降序排列。
+					let manualInteractionTime: number | null = null;
+					if (Array.isArray(metadata.interactions)) {
+						for (const interaction of metadata.interactions) {
+							const time = parseDateToLocalMidnight(interaction?.date);
+							if (time !== null && (manualInteractionTime === null || time > manualInteractionTime)) {
+								manualInteractionTime = time;
+							}
+						}
+					}
 
 					contacts.push({
-						name: metadata.name || "未知",
+						name: String(metadata.name || "未知"),
 						aliases: parseAliases(metadata.aliases ?? metadata.alias),
 						birthday: metadata.birthday || "",
 						formattedBirthday: this.formatBirthday(
@@ -75,7 +71,7 @@ export class ContactOperations {
 		}
 
 		// 「提及记录」模式下，用库中的提及推算「最近互动」
-		if (this.plugin.settings.interactionMode === "mentions") {
+		if (includeMentions && this.plugin.settings.interactionMode === "mentions") {
 			const summaries = await this.plugin.mentionIndex.getSummaries(
 				contacts
 			);

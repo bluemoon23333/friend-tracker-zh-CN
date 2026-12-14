@@ -1,9 +1,9 @@
 {
 	"id": "friend-tracker",
 	"name": "好友追踪",
-	"version": "1.4.4",
+	"version": "1.4.6",
 	"minAppVersion": "1.4.14",
-	"description": "在 Obsidian 中记录好友、生日提醒与互动往来。打造个人 CRM，记录每一次联络，让你的社交关系井井有条。",
+	"description": "管理联系人和生日提醒，按姓名或别名查找笔记中的互动记录。支持按文件夹和标题筛选提及。",
 	"author": "Dan Au",
 	"authorUrl": "https://dausign.com",
 	"isDesktopOnly": false

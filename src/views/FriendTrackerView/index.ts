@@ -1,47 +1,45 @@
-import { ItemView, WorkspaceLeaf, EventRef, TFile, Platform } from "obsidian";
+import { ItemView, WorkspaceLeaf, TAbstractFile, TFile, Platform } from "obsidian";
 import type FriendTracker from "@/main";
 import { TableView } from "./TableView";
-import { ContactOperations } from "@/services/ContactOperations";
 import { VIEW_TYPE_CONTACT_PAGE } from "@/views/ContactPageView";
 import type { SortConfig, ContactWithCountdown } from "@/types";
 import { AddContactModal } from "@/modals/AddContactModal";
 import { DeleteContactModal } from "@/modals/DeleteContactModal";
 
+export const FRIEND_TRACKER_ICON = "user";
 export const VIEW_TYPE_FRIEND_TRACKER = "friend-tracker-view";
 
 export class FriendTrackerView extends ItemView {
-	currentSort: SortConfig;
 	private tableView: TableView;
-	private contactOps: ContactOperations;
-	private fileChangeHandler: EventRef | null = null;
-	private isRefreshing = false;
-	private _contacts: ContactWithCountdown[] | null = null;
+	icon = FRIEND_TRACKER_ICON;
+	navigation = false;
+	private contacts: ContactWithCountdown[] = [];
+	private refreshTimer?: number;
+	private revision = 0;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: FriendTracker) {
 		super(leaf);
-		this.currentSort = {
-			column: this.plugin.settings.defaultSortColumn,
-			direction: this.plugin.settings.defaultSortDirection,
-		};
 		this.tableView = new TableView(this);
-		this.contactOps = new ContactOperations(this.plugin);
 	}
-
-	// ... rest of the implementation from earlier
 
 	public async openAddContactModal() {
 		const modal = new AddContactModal(this.app, this.plugin);
 		modal.open();
 	}
 
-	public handleSort(column: keyof Omit<ContactWithCountdown, "file">) {
-		if (this.currentSort.column === column) {
-			this.currentSort.direction =
-				this.currentSort.direction === "asc" ? "desc" : "asc";
-		} else {
-			this.currentSort = { column, direction: "asc" };
-		}
-		this.refresh();
+	get currentSort(): SortConfig {
+		return {
+			column: this.plugin.settings.defaultSortColumn,
+			direction: this.plugin.settings.defaultSortDirection,
+		};
+	}
+
+	public handleSort(column: SortConfig["column"]) {
+		const current = this.currentSort;
+		if (current.column !== column) return this.plugin.setContactSort({ column });
+		return this.plugin.setContactSort({
+			direction: current.direction === "asc" ? "desc" : "asc",
+		});
 	}
 
 	public async openContact(file: TFile) {
@@ -57,7 +55,7 @@ export class FriendTrackerView extends ItemView {
 			state: { filePath: file.path },
 		});
 		this.app.workspace.setActiveLeaf(leaf, { focus: true });
-		this.app.workspace.revealLeaf(leaf);
+		await this.app.workspace.revealLeaf(leaf);
 
 		// On mobile, collapse the main view after opening contact
 		if (Platform.isMobile) {
@@ -68,7 +66,6 @@ export class FriendTrackerView extends ItemView {
 	public async openDeleteModal(file: TFile) {
 		const modal = new DeleteContactModal(this.app, file, async () => {
 			await this.app.fileManager.trashFile(file);
-			await this.refresh();
 		});
 		modal.open();
 	}
@@ -82,110 +79,59 @@ export class FriendTrackerView extends ItemView {
 	}
 
 	async onOpen() {
-		this.registerEvent(
-			this.app.vault.on("modify", (file) => {
-				if (file instanceof TFile && this.isContactFile(file)) {
-					setTimeout(() => this.refresh(), 100);
-				}
-			})
-		);
+		await this.plugin.settingsReady;
+		this.contentEl.addClass("friend-tracker-view");
+		const onContactChange = (file: TAbstractFile, oldPath?: string) => {
+			const folder = this.plugin.settings.contactsFolder + "/";
+			if (file.path.startsWith(folder) || oldPath?.startsWith(folder)) {
+				this.scheduleRefresh();
+			}
+		};
+		const vault = this.app.vault;
+		this.registerEvent(vault.on("modify", onContactChange));
+		this.registerEvent(vault.on("create", onContactChange));
+		this.registerEvent(vault.on("delete", onContactChange));
+		this.registerEvent(vault.on("rename", onContactChange));
 
-		// Add visibility change handler
-		document.addEventListener(
-			"visibilitychange",
-			this.handleVisibilityChange
-		);
-		window.addEventListener("focus", this.handleWindowFocus);
-
-		await this.refresh();
+		const doc = this.contentEl.ownerDocument;
+		this.registerDomEvent(doc, "visibilitychange", () => {
+			if (!doc.hidden) this.scheduleRefresh();
+		});
+		this.registerDomEvent(doc.defaultView || window, "focus", () => this.scheduleRefresh());
+		this.register(() => {
+			window.clearTimeout(this.refreshTimer);
+			this.revision++;
+		});
+		// 恢复布局时不等待提及扫描完成。
+		void this.refresh();
 	}
 
-	onunload() {
-		document.removeEventListener(
-			"visibilitychange",
-			this.handleVisibilityChange
-		);
-		window.removeEventListener("focus", this.handleWindowFocus);
+	private scheduleRefresh() {
+		window.clearTimeout(this.refreshTimer);
+		this.refreshTimer = window.setTimeout(() => void this.refresh(), 120);
 	}
-
-	private handleVisibilityChange = () => {
-		if (document.visibilityState === "visible") {
-			this.refresh();
-		}
-	};
-
-	private handleWindowFocus = () => {
-		this.refresh();
-	};
 
 	async refresh() {
-		if (this.isRefreshing) return;
-		this.isRefreshing = true;
-
+		window.clearTimeout(this.refreshTimer);
+		const revision = ++this.revision;
 		try {
-			// Clear any cached data
-			this._contacts = null;
-
-			// Get the container and completely clear it
-			const container = this.containerEl.children[1] as HTMLElement;
-			// Remove all child elements
-			while (container.firstChild) {
-				container.removeChild(container.firstChild);
+			const contacts = await this.plugin.contactOperations.getContacts();
+			if (revision !== this.revision) return;
+			this.contacts = contacts;
+			this.renderTable();
+		} catch (error) {
+			console.error("刷新好友列表失败", error);
+			if (revision === this.revision && !this.contentEl.childElementCount) {
+				this.contentEl.setText("读取联系人失败，请检查文件后重试。");
 			}
-
-			// Get contacts and apply sort if needed
-			const contacts = await this.contactOps.getContacts();
-			const sortConfig: SortConfig =
-				this.currentSort.column && this.currentSort.direction
-					? this.currentSort
-					: {
-							column: "name" as keyof Omit<
-								ContactWithCountdown,
-								"file"
-							>,
-							direction: "asc" as "asc" | "desc",
-					  };
-
-			const sortedContacts = contacts.sort((a, b) => {
-				const valueA = a[sortConfig.column];
-				const valueB = b[sortConfig.column];
-
-				// Handle null values in sorting
-				if (valueA === null && valueB === null) return 0;
-				if (valueA === null)
-					return sortConfig.direction === "asc" ? -1 : 1;
-				if (valueB === null)
-					return sortConfig.direction === "asc" ? 1 : -1;
-
-				if (valueA < valueB)
-					return sortConfig.direction === "asc" ? -1 : 1;
-				if (valueA > valueB)
-					return sortConfig.direction === "asc" ? 1 : -1;
-				return 0;
-			});
-
-			// Create a fresh container for the table
-			const tableContainer = container.createDiv();
-			await this.tableView.render(
-				tableContainer,
-				sortedContacts,
-				sortConfig
-			);
-		} finally {
-			this.isRefreshing = false;
 		}
 	}
 
-	private isContactFile(file: TFile): boolean {
-		const contactFolder = this.plugin.settings.contactsFolder;
-		return file.path.startsWith(contactFolder + "/");
-	}
-
-	private async sortContacts(
-		column: keyof Omit<ContactWithCountdown, "file">,
-		direction: "asc" | "desc"
-	) {
-		this.currentSort = { column, direction };
-		await this.refresh();
+	public renderTable() {
+		const scrollTop = this.contentEl.querySelector(".friend-tracker-content")?.scrollTop ?? 0;
+		this.contentEl.empty();
+		this.tableView.render(this.contentEl, this.contacts, this.currentSort);
+		const content = this.contentEl.querySelector(".friend-tracker-content");
+		if (content) content.scrollTop = scrollTop;
 	}
 }

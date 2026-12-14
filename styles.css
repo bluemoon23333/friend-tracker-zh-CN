@@ -1,1241 +1,630 @@
-/*
+/* 按视图自身的宽度布局，兼容侧栏、主窗口与独立窗口。 */
+.view-content.friend-tracker-view,
+.view-content.friend-tracker-contact {
+	container-type: inline-size;
+	padding: 0;
+	--ft-line: 1px solid var(--background-modifier-border);
+	--ft-small: var(--font-ui-small, 13px);
+}
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.view-content.friend-tracker-view {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
 
-If your plugin does not need CSS, delete this file.
-
-*/
+.friend-tracker-header,
+.friend-tracker-compact-sort,
+.friend-tracker-contact .contact-interactions-header,
+.friend-tracker-contact .contact-extras-header,
+.friend-tracker-contact .contact-mentions-actions,
+.friend-tracker-contact .contact-name-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 8px;
+}
 
 .friend-tracker-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 1rem;
-	margin-bottom: 32px;
-	padding: 12px 16px;
-	border-bottom: 2px solid var(--background-modifier-border);
-	position: sticky;
-	top: 0;
-	z-index: 10;
-	background: rgba(var(--background-primary-rgb), 0.8);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-	flex-shrink: 0;
+	padding: 10px 12px;
+	border-bottom: var(--ft-line);
 }
 
 .friend-tracker-header h2 {
-	font-size: 0.75em;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.08em;
-	color: var(--text-muted);
-	margin: 0;
-}
-
-.friend-tracker-header select {
-	padding: var(--size-4-1) var(--size-4-2);
-	box-shadow: none !important;
-	border: 1px solid var(--background-modifier-border);
-	background-color: var(--background-modifier-form-field);
-}
-
-.friend-tracker-header select:hover {
-	border-color: var(--background-modifier-border-hover);
-}
-
-.friend-tracker-header select:focus {
-	outline: none;
-}
-
-.friend-tracker-add-button {
-	/* Remove all styles */
-}
-
-.friend-tracker-empty-state {
-	text-align: center;
-	padding: 40px 20px;
-	color: var(--text-muted);
-}
-
-.friend-tracker-view table {
-	border-collapse: collapse;
-	width: 100%;
-	margin: 0;
-}
-
-.friend-tracker-view tr {
-	cursor: default;
-}
-
-.friend-tracker-view tr:hover {
-	background-color: var(--background-modifier-hover);
-}
-
-.friend-tracker-view th,
-.friend-tracker-view td {
-	padding: 8px 12px;
-	text-align: left;
-}
-
-.friend-tracker-sort-button {
-	background: transparent !important;
-	border: none;
-	margin: 0;
-	padding: 8px 0;
-	cursor: pointer;
-	width: auto;
-	min-width: 0;
-	text-align: left;
-	color: var(--text-muted);
 	display: flex;
 	align-items: center;
-	justify-content: flex-start;
-	box-shadow: none !important;
+	gap: 8px;
+	margin: 0;
+	font-size: var(--font-ui-medium, 14px);
+}
+
+.friend-tracker-header h2 span {
+	border-radius: 1em;
+	padding: 1px 7px;
+	background: var(--background-modifier-hover);
+	font-size: var(--ft-small);
+	font-weight: normal;
+	color: var(--text-muted);
+}
+
+.friend-tracker-content {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	font-size: var(--ft-small);
+}
+
+.friend-tracker-empty-state,
+.friend-tracker-contact .contact-empty-state {
+	text-align: center;
+	padding: 24px 16px;
+	color: var(--text-muted);
+}
+
+.friend-tracker-view .friend-tracker-compact-sort {
+	display: none;
+}
+
+.friend-tracker-table {
+	width: 100%;
+	font-size: inherit;
+	border-collapse: collapse;
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.friend-tracker-table th,
+.friend-tracker-table td {
+	text-align: left;
+	padding: 7px 9px;
+	border: 0;
+	border-bottom: var(--ft-line);
+	overflow-wrap: anywhere;
+}
+
+.friend-tracker-table th {
+	position: sticky;
+	top: 0;
+	background: var(--background-secondary);
+	padding-block: 4px;
+	z-index: 1;
+}
+
+.friend-tracker-table tbody tr {
+	cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.friend-tracker-table tbody tr,
+	.friend-tracker-table button.friend-tracker-name {
+		transition: background-color 120ms ease, color 120ms ease;
+	}
+}
+
+@media (hover: hover) {
+	.friend-tracker-table tbody tr:hover {
+		background-color: var(--background-modifier-hover);
+	}
+	.friend-tracker-table tbody tr:hover:not(:has(.friend-tracker-delete-button:hover)) .friend-tracker-name {
+		color: var(--text-accent);
+	}
+}
+
+.friend-tracker-table tbody tr:focus-within,
+.friend-tracker-contact .contact-mention-item:hover {
+	background: var(--background-modifier-hover);
+}
+
+.friend-tracker-view button.friend-tracker-sort-button,
+.friend-tracker-view button.friend-tracker-name,
+.friend-tracker-view button.friend-tracker-delete-button,
+.friend-tracker-contact button.button-icon,
+.friend-tracker-contact button.contact-tab {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: var(--text-muted);
+	padding: 4px;
+	gap: 6px;
+	height: auto;
+	cursor: pointer;
+	font-size: inherit;
+}
+
+.friend-tracker-view button.friend-tracker-name {
+	color: var(--text-normal);
+	font-weight: var(--font-medium, 500);
+	padding-inline: 0;
+	white-space: normal;
+	text-align: left;
+	overflow-wrap: anywhere;
+	max-width: 100%;
+}
+
+.friend-tracker-view button.friend-tracker-sort-button {
+	padding-inline: 0;
+	white-space: nowrap;
+}
+
+.friend-tracker-view button.friend-tracker-sort-button:hover,
+.friend-tracker-view th[aria-sort] button {
+	color: var(--text-accent);
+}
+
+.friend-tracker-table .friend-tracker-actions {
+	text-align: right;
+}
+
+.friend-tracker-view button.friend-tracker-delete-button {
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-s, 5px);
+	color: var(--text-faint, var(--text-muted));
+}
+
+.friend-tracker-view button.friend-tracker-delete-button:hover,
+.friend-tracker-contact button.button-danger:hover {
+	color: var(--text-error);
+	background: var(--background-modifier-error-hover);
+}
+
+.friend-tracker-view .birthday-status-dot,
+.friend-tracker-contact .birthday-status-dot {
+	flex: 0 0 7px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--color-green);
+}
+
+@container (max-width: 640px) {
+	.friend-tracker-view .friend-tracker-compact-sort {
+		display: flex;
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		padding: 6px 12px;
+		background: var(--background-secondary);
+		border-bottom: var(--ft-line);
+	}
+	.friend-tracker-compact-sort select {
+		flex: 1;
+		min-width: 0;
+	}
+	.friend-tracker-table,
+	.friend-tracker-table tbody {
+		display: block;
+	}
+	.friend-tracker-table thead,
+	.friend-tracker-table td.is-missing {
+		display: none;
+	}
+	.friend-tracker-table tbody tr {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		padding: 7px 12px;
+		border-bottom: var(--ft-line);
+	}
+	.friend-tracker-table tbody td {
+		display: block;
+		padding: 0;
+		border: 0;
+		color: var(--text-muted);
+		max-width: 100%;
+	}
+	.friend-tracker-table .friend-tracker-name-cell {
+		order: -3;
+		flex: 1 1 0;
+		min-width: 0;
+		font-size: var(--font-ui-medium, 14px);
+	}
+	.friend-tracker-table .friend-tracker-days {
+		order: -2;
+		color: var(--text-accent);
+	}
+	.friend-tracker-table .friend-tracker-actions {
+		order: -1;
+	}
+	/* 姓名、倒计时和操作独占首行，其余字段从第二行开始。 */
+	.friend-tracker-table tbody tr::before {
+		content: "";
+		flex-basis: 100%;
+		height: 0;
+		margin-top: -4px;
+	}
+	.friend-tracker-age::after {
+		content: " 岁";
+	}
+	.friend-tracker-last::before {
+		content: "最近互动 ";
+	}
+}
+
+/* 联系人详情 */
+.friend-tracker-contact > :is(.contact-page-header, .contact-info-section, .contact-tabs, .contact-content, .contact-empty-state) {
+	box-sizing: border-box;
+	max-width: 860px;
+	margin-inline: auto;
+	padding: 14px clamp(12px, 4cqi, 28px);
+	overflow-wrap: anywhere;
+}
+
+.friend-tracker-contact .contact-page-header {
+	border-bottom: var(--ft-line);
+}
+
+.friend-tracker-contact .contact-name-display {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+}
+
+.friend-tracker-contact .contact-name-row {
+	flex: 0 0 100%;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+.friend-tracker-contact .contact-name-row h1 {
+	font-size: 1.5em;
+	line-height: 1.3;
+	margin: 0;
+}
+
+.friend-tracker-contact .contact-name-input,
+.friend-tracker-contact h1.editing {
+	display: none;
+}
+
+.friend-tracker-contact .contact-name-input.editing {
+	display: block;
+	flex: 1;
+	min-width: 0;
+	font-size: 1.25em;
+}
+
+.friend-tracker-contact .contact-age-display,
+.friend-tracker-contact .contact-interaction-date,
+.friend-tracker-contact .contact-mention-source,
+.friend-tracker-contact .section-helper-text,
+.friend-tracker-contact .contact-field-label,
+.friend-tracker-contact .contact-field label {
+	font-size: var(--ft-small);
+	color: var(--text-muted);
+	line-height: 1.5;
+}
+
+.friend-tracker-contact .contact-birthday-countdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--ft-small);
+	color: var(--text-accent);
+	font-weight: var(--font-medium, 500);
+}
+
+.friend-tracker-contact .contact-fields-container {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.friend-tracker-contact .contact-field,
+.friend-tracker-contact .contact-field-view {
+	display: grid;
+	grid-template-columns: min(26%, 110px) minmax(0, 1fr);
+	align-items: baseline;
+	gap: 12px;
+	line-height: 1.5;
+}
+
+.friend-tracker-contact .contact-field input {
+	width: 100%;
+	min-width: 0;
+}
+
+.friend-tracker-contact .contact-fields-container > button {
+	align-self: flex-end;
+}
+
+.friend-tracker-contact .contact-tabs {
+	display: flex;
+	gap: clamp(6px, 3cqi, 20px);
+	border-bottom: var(--ft-line);
+	padding-block: 0;
+	overflow-x: auto;
+	font-size: var(--ft-small);
+}
+
+.friend-tracker-contact button.contact-tab {
+	padding: 8px 0;
+	border-bottom: 2px solid transparent;
 	border-radius: 0;
-	-webkit-appearance: none;
-	font-weight: inherit;
+	white-space: nowrap;
+}
+
+.friend-tracker-contact button.contact-tab.active {
+	color: var(--text-accent);
+	border-bottom-color: currentColor;
+}
+
+.friend-tracker-contact button.contact-tab:hover,
+.friend-tracker-contact button.button-icon:hover {
+	color: var(--text-normal);
+}
+
+.friend-tracker-contact .contact-notes-input {
+	display: block;
+	width: 100%;
+	min-height: 110px;
+	height: var(--scroll-height, auto);
+	padding: 10px;
+	resize: none;
+	overflow: hidden;
+	font: inherit;
+	line-height: 1.6;
+}
+
+.friend-tracker-contact .contact-notes-input.measuring {
+	height: 0;
+}
+
+.friend-tracker-contact :is(.contact-field-value, .contact-age-display, .contact-interaction-text, .contact-extras-content, .contact-mention-text) {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.friend-tracker-contact .contact-interactions-header,
+.friend-tracker-contact .contact-extras-header {
+	margin-bottom: 10px;
+}
+
+.friend-tracker-contact .section-helper-text {
+	flex: 1 1 180px;
+}
+
+.friend-tracker-contact .contact-mentions-actions,
+.friend-tracker-contact .button-align-right {
+	margin-left: auto;
+}
+
+.friend-tracker-contact .contact-interaction-item {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 4px;
+	padding: 10px 0;
+	border-bottom: var(--ft-line);
+}
+
+.friend-tracker-contact .contact-interaction-actions {
+	grid-area: 1 / 2;
+	display: flex;
 	gap: 4px;
 }
 
-.friend-tracker-sort-button:hover {
-	color: var(--text-normal);
-	background: transparent !important;
+.friend-tracker-contact .contact-interaction-text {
+	grid-column: 1 / -1;
+	white-space: pre-wrap;
 }
 
-.friend-tracker-sort-button:active,
-.friend-tracker-sort-button:focus {
-	background: transparent !important;
-	box-shadow: none !important;
-	outline: none !important;
+.friend-tracker-contact .contact-mentions-list {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
 }
 
-.friend-tracker-sort-button .sort-indicator {
-	font-size: 0.8em;
-	opacity: 0.5;
-	margin-left: 0;
+.friend-tracker-contact .contact-mention-item {
+	display: grid;
+	gap: 4px;
+	padding: 10px 12px;
+	border-radius: var(--radius-m, 6px);
+	border: var(--ft-line);
+	cursor: pointer;
+	line-height: 1.55;
 }
 
-.friend-tracker-sort-button:hover .sort-indicator {
-	opacity: 0.8;
+.friend-tracker-contact .contact-mention-text mark {
+	background: var(--text-highlight-bg);
+	color: inherit;
+	border-radius: 2px;
 }
 
-.friend-tracker-sort-button:active {
-	box-shadow: none;
-	background: none;
+.friend-tracker-contact .contact-mention-alias-tag {
+	color: var(--text-accent);
 }
 
-.friend-tracker-sort-button:focus {
-	box-shadow: none;
+@container (max-width: 360px) {
+	.friend-tracker-contact .contact-tab svg {
+		display: none;
+	}
+	.friend-tracker-contact .contact-field {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
+	}
 }
 
-.friend-tracker-sort-button:focus-visible {
-	outline: none;
-}
-
-.friend-tracker-actions {
-	text-align: right;
-	padding-right: 16px;
-}
-
-.friend-tracker-delete-button {
-	display: flex;
+/* 操作、弹窗和设置 */
+button.friend-tracker-button {
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	padding: 4px;
-	background: none;
-	border: none;
-	border-radius: 4px;
-	color: var(--text-muted);
+	gap: 6px;
 	cursor: pointer;
 }
 
-.friend-tracker-delete-button:hover {
-	color: var(--text-error);
-	background-color: var(--background-modifier-error-hover);
+button.friend-tracker-button.button-primary {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
 }
 
-.friend-tracker-delete-button svg {
+button.friend-tracker-modal-button-danger {
+	color: var(--text-on-accent);
+	background-color: var(--background-modifier-error);
+}
+
+.friend-tracker-button svg,
+.friend-tracker-delete-button svg,
+.friend-tracker-contact .contact-tab svg {
 	width: 16px;
 	height: 16px;
 }
 
-.friend-tracker-delete-modal-buttons {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-	margin-top: 20px;
+.friend-tracker-menu-chevron {
+	display: inline-flex;
 }
 
-.friend-tracker-button-secondary {
-	background-color: var(--background-modifier-hover);
-}
-
-.friend-tracker-button-danger {
-	background-color: var(--background-modifier-error);
-	color: var(--text-on-accent);
-}
-
-/* Contact Page Styles */
-.contact-page-header,
-.contact-info-section,
-.contact-notes-section,
-.contact-interactions,
-.contact-extras-section {
-	padding: 12px 16px;
-}
-
-.contact-page-header {
-	padding: 12px 16px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.contact-info-section {
-	padding: 12px 16px;
-}
-
-.contact-field {
-	margin-bottom: 0;
-	display: flex;
-	align-items: center;
-}
-
-.contact-field-label,
-.contact-field label {
-	width: 100px;
-	color: var(--text-muted);
-	flex-shrink: 0;
-	text-transform: capitalize;
-}
-
-.contact-field-input {
-	flex: 1;
-	background: transparent;
-	border: none;
-	border-bottom: 1px solid var(--background-modifier-border);
-	color: var(--text-normal);
-	padding: 4px 0;
-}
-
-.contact-field-input:hover {
-	border-bottom-color: var(--text-muted);
-}
-
-.contact-field-input:focus {
-	border-bottom-color: var(--interactive-accent);
-	outline: none;
-}
-
-.contact-field-input::placeholder {
-	color: var(--text-faint);
-}
-
-/* Interactions Section */
-.contact-interactions {
-	padding: 12px 16px;
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-.contact-interactions-header {
-	display: grid;
-	grid-template-columns: 1fr auto;
-	align-items: center;
-	gap: 8px;
-	margin: 12px 0 8px;
-}
-
-.contact-add-interaction-button {
-	padding: 6px 12px;
-	background: none;
-	color: var(--text-muted);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	cursor: pointer;
-	font-size: 0.9em;
-	transition: all 0.2s ease;
-}
-
-.contact-add-interaction-button:hover {
-	color: var(--text-normal);
-	border-color: var(--text-muted);
-	background: none;
-}
-
-.contact-interaction-item {
-	display: flex;
-	flex-direction: column;
-	padding: 8px 0;
-	margin: 0;
-	border-bottom: 1px solid var(--background-modifier-border);
-	position: relative;
-}
-
-.contact-interaction-item:last-child {
-	border-bottom: none;
-}
-
-.contact-interaction-date {
-	color: var(--text-muted);
-	font-size: 0.85em;
-	margin-bottom: 4px;
-}
-
-.contact-interaction-text {
-	line-height: 1.4;
-}
-
-.contact-interaction-actions {
-	display: flex;
-	gap: 8px;
-	opacity: 0;
-	transition: opacity 0.2s ease;
-	position: absolute;
-	top: 8px;
-	right: 8px;
-}
-
-.contact-interaction-item:hover .contact-interaction-actions {
-	opacity: 1;
-}
-
-/* Extras Section */
-.contact-extras-section {
-	padding: 12px 16px;
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-.contact-extras-section-list {
-	margin-top: 16px;
-}
-
-.contact-extras-section-item {
-	display: flex;
-	align-items: flex-start;
-	padding: 12px;
-	border-bottom: 1px solid var(--background-modifier-border);
-	gap: 12px;
-}
-
-.contact-extras-section-date {
-	color: var(--text-muted);
-	font-size: 0.9em;
-	width: 100px;
-	flex-shrink: 0;
-}
-
-.contact-extras-section-text {
-	flex: 1;
-	line-height: 1.4;
-}
-
-.contact-extras-section-actions {
-	display: flex;
-	gap: 8px;
-	opacity: 0;
-	transition: opacity 0.2s ease;
-}
-
-.contact-extras-section-item:hover .contact-extras-section-actions {
-	opacity: 1;
-}
-
-/* Buttons */
-.contact-add-field-button,
-.contact-add-interaction-button {
-	margin-top: 8px;
-	padding: 6px 12px;
-	background: none;
-	color: var(--text-muted);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	cursor: pointer;
-	font-size: 0.9em;
-	transition: all 0.2s ease;
-}
-
-.contact-add-field-button:hover,
-.contact-add-interaction-button:hover {
-	color: var(--text-normal);
-	border-color: var(--text-muted);
-	background: none;
-}
-
-.contact-interaction-edit,
-.contact-interaction-delete {
-	background: none;
-	border: none;
-	padding: 4px;
-	border-radius: 4px;
-	color: var(--text-muted);
-	cursor: pointer;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.contact-interaction-edit:hover {
-	color: var(--text-normal);
-	background-color: var(--background-modifier-hover);
-}
-
-.contact-interaction-delete:hover {
-	color: var(--text-error);
-	background-color: var(--background-modifier-error-hover);
-}
-
-/* Modal Styles */
-.contact-interaction-text-input {
-	width: 100%;
-	min-height: 100px;
-	margin: 16px 0;
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	padding: 8px;
-	resize: vertical;
-}
-
-.contact-interaction-submit,
-.contact-add-field-submit {
-	width: 100%;
-	margin-top: 16px;
-	padding: 8px;
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
-	border: none;
-	border-radius: 4px;
-	cursor: pointer;
-}
-
-/* Date Input Styles */
-.contact-field-input[type="date"] {
-	font-family: inherit;
-	font-size: inherit;
-}
-
-.contact-field-input[type="date"]::-webkit-calendar-picker-indicator {
-	filter: invert(0.5);
-	opacity: 0.6;
-}
-
-.contact-field-input[type="date"]:hover::-webkit-calendar-picker-indicator {
-	opacity: 1;
-}
-
-.contact-name-container {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.contact-name-input {
-	flex: 1;
-	font-size: 2em;
-	font-weight: var(--font-bold);
-	background: transparent;
-	border: 1px solid transparent;
-	color: var(--text-normal);
-	padding: 4px 8px;
-	display: none;
-	border-radius: 4px;
-}
-
-.contact-name-input.editing {
-	display: inline-block;
-}
-
-.contact-name-input:hover {
-	background-color: var(--background-modifier-form-field);
-	border-color: var(--background-modifier-border);
-}
-
-.contact-name-input:focus {
-	background-color: var(--background-modifier-form-field);
-	border-color: var(--interactive-accent);
-	outline: none;
-}
-
-.contact-name-input::placeholder {
-	color: var(--text-faint);
-}
-
-.contact-name-display {
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-}
-
-.contact-name-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	width: 100%;
-	gap: 8px;
-}
-
-.contact-name-display h1 {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	margin: 0;
-	line-height: 1.2;
-}
-
-.contact-name-display h1.editing {
-	display: none;
-}
-
-.contact-name-edit {
-	background: none !important;
-	border: none !important;
-	padding: 4px;
-	cursor: pointer;
-	color: var(--text-muted);
-	font-size: 1.2em;
-	height: 28px;
-	width: 28px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	transition: all 0.2s ease;
-	margin-left: 8px;
-	opacity: 0.5;
-}
-
-.contact-name-row:hover .contact-name-edit {
-	opacity: 1;
-}
-
-.contact-name-edit:hover {
-	color: var(--text-normal);
-	background: var(--background-modifier-hover) !important;
-}
-
-.contact-name-section {
-	display: flex;
-	align-items: center;
-	margin-bottom: 16px;
-}
-
-.contact-name-section input {
-	font-size: var(--h1-size);
-	width: 100%;
-	padding: 4px 8px;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-}
-
-/* Notes Section */
-.contact-notes-section {
-	padding: 12px 16px;
-	border-top: 1px solid var(--background-modifier-border);
-}
-
-.contact-notes-section h2 {
-	font-size: 1.1em;
-	color: var(--text-muted);
-	margin-bottom: 16px;
-}
-
-.contact-notes-input {
-	width: 100%;
-	min-height: 100px;
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	padding: 12px;
-	color: var(--text-normal);
-	font-family: inherit;
-	font-size: 0.9em;
-	line-height: 1.6;
-	resize: none;
-	transition: border-color 0.15s ease;
-	height: var(--scroll-height, auto);
-	min-height: 100px;
-	overflow: hidden;
-	transition: height 0.1s ease;
-	margin-top: 12px;
-}
-
-.contact-notes-input:hover {
-	border-color: var(--text-muted);
-}
-
-.contact-notes-input:focus {
-	border-color: var(--interactive-accent);
-	outline: none;
-}
-
-.contact-notes-input::placeholder {
-	color: var(--text-faint);
-	font-style: italic;
-}
-
-.contact-notes-input.adjusting {
-	height: auto !important;
-}
-
-.contact-notes-input[data-height] {
-	height: attr(data-height px);
-}
-
-.contact-notes-input.measuring {
-	height: 0 !important;
-}
-
-.friend-tracker-name-cell {
-	cursor: pointer;
-	position: relative;
-}
-
-.table-birthday-status-dot {
-	position: absolute;
-	left: -10px;
-	top: 50%;
-	transform: translateY(-50%);
-	padding: 2px;
-	border-radius: 9999px;
-	background-color: rgba(var(--color-green-rgb), 0.1);
-}
-
-.table-birthday-status-dot-inner {
-	width: 6px;
-	height: 6px;
-	border-radius: 9999px;
-	background-color: var(--color-green);
-}
-
-/* Modal Styles */
 .friend-tracker-modal-field {
-	margin-bottom: 16px;
+	margin-bottom: 12px;
 }
 
 .friend-tracker-modal-field label {
 	display: block;
 	margin-bottom: 4px;
 	color: var(--text-muted);
-	font-size: 0.9em;
+	font-size: var(--font-ui-small, 13px);
 }
 
-.friend-tracker-modal-input {
+.friend-tracker-modal-input,
+.modal .contact-field-input,
+.modal .contact-interaction-text-input,
+.modal .friend-tracker-button.button-primary {
 	width: 100%;
-	padding: 8px;
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	color: var(--text-normal);
-}
-.friend-tracker-modal-input.relationship-type-input {
-	width: 200px;
-}
-.friend-tracker-modal-input:focus {
-	border-color: var(--interactive-accent);
-	outline: none;
 }
 
-.friend-tracker-modal-buttons {
-	margin-top: 24px;
-	display: flex;
-	justify-content: flex-end;
-}
-
-/* Update modal button styles */
-.modal .friend-tracker-button {
-	margin-top: 16px;
+.modal .contact-interaction-text-input {
+	min-height: 100px;
+	margin-top: 12px;
+	resize: vertical;
 }
 
 .modal .friend-tracker-button.button-primary {
-	width: 100%; /* Make modal submit buttons full width */
-}
-
-.friend-tracker-add-contact-form {
-	margin-top: 16px;
-}
-
-.friend-tracker-view {
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-	height: 100vh;
-	height: -webkit-fill-available;
-	min-height: -webkit-fill-available;
-}
-
-.friend-tracker-content {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	overflow: auto;
-	min-height: 0;
-	-webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
-}
-
-/* Table styles */
-.friend-tracker-table {
-	width: 100%;
-	min-width: 600px;
-	border-collapse: collapse;
-	margin: 0;
-	table-layout: auto;
-}
-
-/* Base styles for all cells */
-.friend-tracker-table th,
-.friend-tracker-table td {
-	padding: 8px 12px;
-	text-align: left;
-	white-space: nowrap;
-}
-
-.contact-age-display {
-	color: var(--text-muted);
-	font-size: 0.9em;
-	margin-top: 4px;
-}
-
-.contact-birthday-countdown {
-	display: inline-flex;
-	align-items: center;
-	gap: 12px;
-	margin-top: 4px;
-	background: var(--background-primary);
-	padding: 4px 8px;
-	border-radius: 6px;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-	color: var(--text-muted);
-	font-size: 0.9em;
-	position: relative;
-}
-
-.birthday-status-dot {
-	flex-shrink: 0;
-	padding: 2px;
-	border-radius: 9999px;
-	background-color: rgba(var(--color-green-rgb), 0.1);
-}
-
-.birthday-status-dot-inner {
-	width: 6px;
-	height: 6px;
-	border-radius: 9999px;
-	background-color: var(--color-green);
-}
-
-.friend-tracker-table-container {
-	flex: 1;
-	padding: 0 16px;
-	min-width: 100%;
-	-webkit-overflow-scrolling: touch;
-}
-
-/* Style for relationship type settings */
-.friend-tracker-relationship-header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	margin-bottom: 12px;
-}
-
-.friend-tracker-relationship-header h3 {
-	margin: 0;
-}
-
-/* Remove default Setting styles in header */
-.friend-tracker-relationship-header .setting-item {
-	border: none;
-	padding: 0;
-}
-
-.friend-tracker-relationship-header .setting-item-control {
-	padding: 0;
-}
-
-.friend-tracker-relationship-types {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-	gap: 12px;
-}
-
-.friend-tracker-relationship-types .setting-item {
-	border: none;
-	padding: 8px;
-	margin: 0;
-	background: var(--background-modifier-form-field);
-	border-radius: 4px;
-}
-
-.friend-tracker-relationship-types .setting-item-info {
-	display: none;
-}
-
-.friend-tracker-relationship-types .setting-item-control {
-	flex: 1;
-	justify-content: space-between;
-	padding: 0;
-}
-
-.friend-tracker-relationship-types .setting-item-control input {
-	text-align: left;
-	text-transform: capitalize;
-}
-
-/* Capitalize relationship values in table */
-.friend-tracker-relationship-cell {
-	text-transform: capitalize;
-}
-
-/* Capitalize relationship input field */
-.contact-field input[list="relationship-types"] {
-	text-transform: capitalize;
-}
-
-.contact-interaction-date,
-.contact-interaction-text,
-.contact-age-display,
-.contact-extras-content {
-	-webkit-user-select: text;
-	user-select: text;
-	cursor: text;
-}
-
-.contact-extras-header {
-	display: grid;
-	grid-template-columns: 1fr auto;
-	align-items: center;
-	gap: 8px;
-	margin: 12px 0 8px;
-}
-
-.contact-extras-edit {
-	background: none;
-	border: none;
-	padding: 2px;
-	border-radius: 4px;
-	color: var(--text-muted);
-	cursor: pointer;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 20px;
-	width: 20px;
-	margin-left: 8px;
-	transition: color 0.2s ease;
-}
-
-.contact-extras-edit:hover {
-	color: var(--text-normal);
-	background-color: var(--background-modifier-hover);
-}
-
-.contact-info-header {
-	display: none;
-}
-
-.contact-info-edit-button,
-.contact-info-done-button {
-	margin-top: 16px;
-	padding: 6px 12px;
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
-	border: none;
-	border-radius: 4px;
-	cursor: pointer;
-	font-size: 0.9em;
-	transition: all 0.2s ease;
-	align-self: flex-end;
-}
-
-.contact-info-edit-button:hover,
-.contact-info-done-button:hover {
-	background-color: var(--interactive-accent-hover);
-	color: var(--text-on-accent);
-}
-
-.contact-info-done-button {
-	margin-top: 24px;
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
-}
-
-.contact-info-done-button:hover {
-	background-color: var(--interactive-accent-hover);
-	color: var(--text-on-accent);
-}
-
-.contact-fields-container {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	margin: 12px 0;
-}
-
-.contact-field-view {
-	display: flex;
-	gap: 12px;
-	padding: 4px 0;
-	align-items: center;
-}
-
-.contact-field-value {
-	flex: 1;
-	color: var(--text-normal);
-	cursor: text;
-	-webkit-user-select: text;
-	user-select: text;
-	padding: 2px 0;
-}
-
-/* Only capitalize relationship values */
-.contact-field-view[data-field="relationship"] .contact-field-value {
-	text-transform: capitalize;
-}
-
-.contact-field-view:last-of-type {
-	margin-bottom: 0;
-}
-
-:root {
-	--color-green: rgb(74, 222, 128);
-	--color-green-rgb: 74, 222, 128;
-}
-
-.table-birthday-indicator {
-	position: absolute;
-	left: -10px;
-	top: 50%;
-	transform: translateY(-50%);
-	font-size: 14px;
-	line-height: 1;
-}
-
-.table-birthday-indicator.birthday-today {
-	animation: bounce 1s infinite;
-}
-
-@keyframes bounce {
-	0%,
-	100% {
-		transform: translateY(-50%);
-	}
-	50% {
-		transform: translateY(-65%);
-	}
-}
-
-.contact-birthday-countdown .table-birthday-indicator,
-.contact-birthday-countdown .birthday-status-dot {
-	margin-left: -2px;
-}
-
-.contact-tabs {
-	display: flex;
-	border-bottom: 1px solid var(--background-modifier-border);
-	margin: 0;
-	padding: 16px 16px 0;
-	gap: 12px;
-}
-
-.contact-tab {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 8px 2px;
-	color: var(--text-muted);
-	font-size: 14px;
-	background: none !important;
-	box-shadow: none !important;
-	border: none;
-	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
-	cursor: pointer;
-	transition: all 0.2s ease;
-	font-weight: 500;
-	-webkit-appearance: none;
-	appearance: none;
-	border-radius: 0;
-}
-
-.contact-tab:hover {
-	color: var(--text-normal);
-	background: none !important;
-}
-
-.contact-tab:focus {
-	outline: none !important;
-	box-shadow: none !important;
-	background: none !important;
-}
-
-.contact-tab.active {
-	color: var(--text-accent);
-	border-bottom-color: var(--text-accent);
-	background: none !important;
-}
-
-/* Remove border-top from sections */
-.contact-notes-section,
-.contact-interactions,
-.contact-extras-section {
-	padding: 12px 16px;
-	border-top: none;
-}
-
-/* Make tabs more compact on mobile */
-@media (max-width: 600px) {
-	.contact-tabs {
-		gap: 16px;
-		padding: 16px 16px 0;
-	}
-
-	.contact-interactions-header,
-	.contact-extras-header {
-		grid-template-columns: 1fr;
-		gap: 8px;
-		margin: 12px 0 8px;
-	}
-
-	.section-helper-text {
-		text-align: center;
-	}
-
-	.contact-interactions-header .friend-tracker-button,
-	.contact-extras-header .friend-tracker-button {
-		width: 100%;
-		justify-content: center;
-	}
-
-	/* Keep all section padding consistent on mobile */
-	.contact-page-header,
-	.contact-info-section,
-	.contact-notes-section,
-	.contact-interactions,
-	.contact-extras-section,
-	.contact-content {
-		padding: 12px 16px;
-	}
-}
-
-.contact-content {
-	padding: 0;
-	overflow: auto;
-}
-
-/* Base button styles */
-.friend-tracker-button {
-	background: none !important;
-	border: 1px solid var(--background-modifier-border) !important;
-	color: var(--text-muted);
-	cursor: pointer;
-	padding: 6px 12px;
-	font-size: 0.9em;
-	transition: all 0.2s ease;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	border-radius: 4px;
-	-webkit-appearance: none;
-	appearance: none;
-	justify-content: center;
 	margin-top: 12px;
 }
 
-/* Button hover state */
-.friend-tracker-button:hover {
-	background: var(--background-modifier-hover) !important;
-	color: var(--text-normal);
-	border-color: var(--text-muted) !important;
+.friend-tracker-modal-buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
 }
 
-/* Primary/accent button variant - override the border */
-.friend-tracker-button.button-primary {
-	background-color: var(--interactive-accent) !important;
-	color: var(--text-on-accent) !important;
-	border: none !important;
-}
-
-/* Remove the button-outlined class since all buttons now have borders by default */
-.friend-tracker-button.button-outlined {
-	/* Remove this class */
-}
-
-/* Icon-only button variant */
-.friend-tracker-button.button-icon {
-	padding: 4px;
-	height: 28px;
-	width: 28px;
-	justify-content: center;
-}
-
-/* Icon size for icon buttons */
-.friend-tracker-button.button-icon svg {
-	width: 16px;
-	height: 16px;
-}
-
-/* Danger button variant */
-.friend-tracker-button.button-danger:hover {
-	color: var(--text-error);
-	background: var(--background-modifier-error-hover) !important;
-}
-
-/* Full width variant */
-.friend-tracker-button.button-full-width {
-	width: 100%;
-}
-
-/* Position modifiers */
-.button-align-right {
-	margin-left: auto;
-}
-
-/* Remove ALL old button styles */
-.contact-add-field-button,
-.contact-add-interaction-button,
-.contact-interaction-edit,
-.contact-interaction-delete,
-.contact-info-edit-button,
-.contact-info-done-button,
-.contact-extras-edit,
-.contact-name-edit,
-.friend-tracker-add-button,
-.contact-interaction-submit,
-.contact-add-field-submit {
-	/* Remove all styles */
-}
-
-/* Update tab styles to not conflict with button styles */
-.contact-tab {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 8px 2px;
-	color: var(--text-muted);
-	font-size: 14px;
-	background: none !important;
-	box-shadow: none !important;
-	border: none;
-	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
-	cursor: pointer;
-	transition: all 0.2s ease;
-	font-weight: 500;
-	-webkit-appearance: none;
-	appearance: none;
-	border-radius: 0;
-}
-
-/* Style for helper text */
-.section-helper-text {
-	margin: 12px 0 8px;
-	color: var(--text-muted);
-	font-size: 0.9em;
-	line-height: 1.4;
-}
-
-/* 生日输入（支持只填月日） */
 .friend-tracker-birthday-inputs {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
 	gap: 8px;
-	flex: 1;
 }
 
 .friend-tracker-birthday-inputs input {
-	flex: 1;
-	min-width: 120px;
-}
-
-.friend-tracker-birthday-inputs .friend-tracker-birthday-year {
-	max-width: 170px;
+	flex: 1 1 132px;
 }
 
 .friend-tracker-birthday-hint {
 	flex-basis: 100%;
 	color: var(--text-muted);
-	font-size: 0.85em;
+	font-size: var(--font-ui-small, 13px);
 }
 
 .friend-tracker-birthday-inputs input.is-invalid {
 	border-color: var(--text-error);
-	border-bottom-color: var(--text-error);
 }
 
-.friend-tracker-modal-field .friend-tracker-birthday-inputs input {
-	background: var(--background-modifier-form-field);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 4px;
-	padding: 8px;
-	color: var(--text-normal);
+.friend-tracker-relationships {
+	padding-block: 16px;
 }
 
-.friend-tracker-modal-field .friend-tracker-birthday-inputs input:focus {
-	border-color: var(--interactive-accent);
-}
-
-/* 提及记录模式 */
-.contact-mentions-list {
+.friend-tracker-relationship-header {
 	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	margin: 4px 0 8px;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 12px;
 }
 
-.contact-mention-item {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 8px 10px;
-	border-radius: 6px;
-	border: 1px solid var(--background-modifier-border);
-	background: var(--background-secondary);
+.friend-tracker-relationships .friend-tracker-relationship-header h3 {
+	margin: 0;
+	padding: 0;
+	font-size: var(--font-ui-medium, 15px);
+	font-weight: var(--font-semibold, 600);
+}
+
+.friend-tracker-relationships button.friend-tracker-relationship-add {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	cursor: pointer;
 }
 
-.contact-mention-item:hover {
-	background: var(--background-modifier-hover);
+.friend-tracker-relationships button svg {
+	width: 16px;
+	height: 16px;
 }
 
-.contact-mention-source {
-	color: var(--text-muted);
-	font-size: 0.85em;
+.friend-tracker-relationship-types {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(182px, 100%), 1fr));
+	gap: 10px 12px;
 }
 
-.contact-mention-text {
-	line-height: 1.4;
-	word-break: break-word;
-	-webkit-user-select: text;
-	user-select: text;
-}
-
-.contact-mention-text mark {
-	background: var(--text-highlight-bg);
-	color: inherit;
-	padding: 0 2px;
-	border-radius: 2px;
-}
-
-/* 提及记录的排序菜单 */
-.contact-mentions-actions {
+.friend-tracker-relationship {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	justify-content: flex-end;
+	gap: 4px;
+	min-width: 0;
+	padding: 3px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 7px);
+	background-color: var(--background-modifier-form-field);
 }
 
-.friend-tracker-menu-chevron {
+.friend-tracker-relationship:focus-within {
+	border-color: var(--interactive-accent);
+}
+
+.friend-tracker-relationships .friend-tracker-relationship input[type="text"] {
+	flex: 1 1 0;
+	min-width: 0;
+	width: 100%;
+	height: 32px;
+	margin: 0;
+	padding: 0 7px;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-normal);
+}
+
+.friend-tracker-relationships button.friend-tracker-relationship-remove {
 	display: inline-flex;
 	align-items: center;
-	margin-left: 4px;
+	justify-content: center;
+	flex: 0 0 32px;
+	height: 32px;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-s, 5px);
+	background: transparent;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: pointer;
 }
 
-.friend-tracker-menu-chevron svg {
-	width: 14px;
-	height: 14px;
+.friend-tracker-relationships button.friend-tracker-relationship-remove:hover {
+	background: var(--background-modifier-error-hover);
+	color: var(--text-error);
 }
 
-.contact-mention-alias-tag {
-	color: var(--text-accent);
+.setting-item-control textarea.friend-tracker-heading-rules {
+	width: min(260px, 100%);
+	min-height: 6em;
+	resize: vertical;
 }

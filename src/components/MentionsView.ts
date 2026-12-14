@@ -1,6 +1,7 @@
 import { Menu, TFile, setIcon } from "obsidian";
 import type { ContactPageView } from "@/views/ContactPageView";
-import type { MentionSearchScope, MentionSortOrder } from "@/types";
+import { compileHeadingRules, getMentionScope, mentionLines } from "@/utils/mentions";
+import type { MentionSortOrder } from "@/types";
 
 interface MentionResult {
 	file: TFile;
@@ -34,9 +35,16 @@ export class MentionsView {
 	// 检索关键词：第一个是姓名，后面是别名
 	private terms: string[] = [];
 	private listContainer: HTMLElement | null = null;
+	private requestId = 0;
 	private results: MentionResult[] = [];
 
 	constructor(private view: ContactPageView) {}
+
+	cancel() {
+		this.requestId++;
+		this.listContainer = null;
+		this.results = [];
+	}
 
 	async render(container: HTMLElement, terms: string[]) {
 		this.terms = terms
@@ -54,7 +62,7 @@ export class MentionsView {
 
 		headerContainer.createEl("div", {
 			cls: "section-helper-text",
-			text: `「提及记录」模式：以下内容来自${this.getScopeLabel()}中提到该联系人姓名或别名的笔记（相当于反向链接面板中的「提及」）。可在 设置 → 好友追踪 → 互动记录模式 中切换。`,
+			text: this.getScopeLabel() + " · 姓名与别名",
 		});
 
 		const actions = headerContainer.createEl("div", {
@@ -96,6 +104,7 @@ export class MentionsView {
 
 		container.empty();
 
+		const requestId = ++this.requestId;
 		const { scope, folder } = this.getScope();
 
 		if (scope === "folder") {
@@ -123,7 +132,9 @@ export class MentionsView {
 					: "正在扫描整个库中的提及…",
 		});
 
-		this.results = await this.collectMentions();
+		const results = await this.collectMentions(requestId);
+		if (requestId !== this.requestId) return;
+		this.results = results;
 
 		this.renderResults();
 	}
@@ -155,7 +166,9 @@ export class MentionsView {
 
 		container.createEl("div", {
 			cls: "section-helper-text",
-			text: `共找到 ${sorted.length} 条提及`,
+			text: sorted.length === MAX_RESULTS
+				? `已达到显示上限（${MAX_RESULTS} 条提及）`
+				: `共找到 ${sorted.length} 条提及`,
 		});
 
 		sorted.forEach((item) => {
@@ -168,15 +181,8 @@ export class MentionsView {
 		return this.terms.map((term) => `「${term}」`).join("、");
 	}
 
-	// 读取当前搜索范围设置
-	private getScope(): { scope: MentionSearchScope; folder: string } {
-		const settings = this.view.plugin.settings;
-		const scope = settings.mentionsSearchScope || "vault";
-		const folder = (settings.mentionsFolder || "")
-			.trim()
-			.replace(/^\/+|\/+$/g, "");
-
-		return { scope, folder };
+	private getScope() {
+		return getMentionScope(this.view.plugin.settings);
 	}
 
 	private getScopeLabel(): string {
@@ -249,11 +255,12 @@ export class MentionsView {
 		return sorted;
 	}
 
-	private async collectMentions(): Promise<MentionResult[]> {
+	private async collectMentions(requestId: number): Promise<MentionResult[]> {
 		const results: MentionResult[] = [];
 		if (this.terms.length === 0) return results;
 
 		const { scope, folder } = this.getScope();
+		const rules = compileHeadingRules(this.view.plugin.settings.mentionsExcludedHeadings);
 		const lowerTerms = this.terms.map((term) => term.toLowerCase());
 		const currentPath = this.view.file?.path;
 		const files = this.view.app.vault.getMarkdownFiles();
@@ -264,36 +271,16 @@ export class MentionsView {
 				continue;
 			}
 
-			const content = await this.view.app.vault.cachedRead(file);
-			const lines = content.split("\n");
-
-			// check = 还没判断文件是否以 YAML 前置元数据开头
-			let state: "check" | "frontmatter" | "body" = "check";
-			let inCodeBlock = false;
-
-			for (let index = 0; index < lines.length; index++) {
-				const line = lines[index];
-
-				if (state === "check") {
-					state = line.trim() === "---" ? "frontmatter" : "body";
-				}
-
-				// 跳过 YAML 前置元数据
-				if (state === "frontmatter") {
-					if (index > 0 && line.trim() === "---") {
-						state = "body";
-					}
-					continue;
-				}
-
-				// 跳过代码块
-				if (line.trim().startsWith("```")) {
-					inCodeBlock = !inCodeBlock;
-					continue;
-				}
-				if (inCodeBlock) continue;
-
-				const lowerLine = line.toLowerCase();
+			let content: string;
+			try {
+				content = await this.view.app.vault.cachedRead(file);
+			} catch (error) {
+				console.warn("跳过无法读取的笔记", file.path, error);
+				continue;
+			}
+			if (requestId !== this.requestId) return [];
+			for (const { line, text } of mentionLines(content, rules)) {
+				const lowerLine = text.toLowerCase();
 				const matchedIndex = lowerTerms.findIndex((term) =>
 					lowerLine.includes(term)
 				);
@@ -301,8 +288,8 @@ export class MentionsView {
 
 				results.push({
 					file,
-					line: index + 1,
-					text: line.trim(),
+					line,
+					text: text.trim(),
 					matchedTerm: this.terms[matchedIndex],
 				});
 

@@ -1,12 +1,10 @@
-import type { ContactPageView } from "@/views/ContactPageView";
-import { STANDARD_FIELDS } from "@/constants";
 import type FriendTracker from "@/main";
 import { parseBirthday, toBirthdayString } from "@/utils/birthday";
 
 export function createRelationshipInput(
 	container: HTMLElement,
 	plugin: FriendTracker,
-	value: string = "",
+	value = "",
 	onChange?: (value: string) => void
 ) {
 	const input = container.createEl("input", {
@@ -71,7 +69,7 @@ export interface BirthdayInputHandle {
 
 export function createBirthdayInput(
 	container: HTMLElement,
-	value: string = "",
+	value = "",
 	onChange?: (value: string) => void
 ): BirthdayInputHandle {
 	const parsed = parseBirthday(value);
@@ -107,7 +105,7 @@ export function createBirthdayInput(
 		text: "只知道生日、不知道年份时，只填「月-日」即可。",
 	});
 
-	let lastEmitted: string | null = null;
+	let lastEmitted = parsed ? toBirthdayString(parsed.year, parsed.month, parsed.day) : "";
 
 	const readValue = () => {
 		const rawMonthDay = monthDayInput.value.trim();
@@ -160,97 +158,4 @@ export function createBirthdayInput(
 	yearInput.addEventListener("blur", emit);
 
 	return { wrapper, getValue, isValid };
-}
-
-export class ContactFields {
-	constructor(private view: ContactPageView) {}
-
-	private createRelationshipField(container: HTMLElement, value: string) {
-		const input = createRelationshipInput(
-			container,
-			this.view.plugin,
-			value,
-			async (newValue) => {
-				const relationship = newValue.toLowerCase();
-				await this.view.updateContactData(
-					STANDARD_FIELDS.RELATIONSHIP,
-					relationship
-				);
-
-				// Add new type if it doesn't exist
-				if (
-					relationship &&
-					!this.view.getRelationshipTypes().includes(relationship)
-				) {
-					const types = this.view
-						.getRelationshipTypes()
-						.filter((type) => type.toLowerCase() !== relationship);
-					await this.view.addRelationshipType(relationship, types);
-				}
-			}
-		);
-		input.className = "contact-field-input";
-	}
-
-	createInfoField(container: HTMLElement, label: string, value: string) {
-		const field = container.createEl("div", { cls: "contact-field" });
-		field.createEl("label", { text: label });
-
-		if (label.toLowerCase() === STANDARD_FIELDS.BIRTHDAY) {
-			this.createBirthdayField(field, value);
-		} else if (label.toLowerCase() === STANDARD_FIELDS.PHONE) {
-			this.createPhoneField(field, value);
-		} else if (label.toLowerCase() === STANDARD_FIELDS.RELATIONSHIP) {
-			this.createRelationshipField(field, value);
-		} else {
-			this.createTextField(field, label, value);
-		}
-	}
-
-	private createBirthdayField(container: HTMLElement, value: string) {
-		createBirthdayInput(container, value, async (newValue) => {
-			if (!this.view.file) return;
-			await this.view.updateContactData("birthday", newValue);
-		});
-	}
-
-	private createPhoneField(container: HTMLElement, value: string) {
-		const input = container.createEl("input", {
-			cls: "contact-field-input",
-			attr: {
-				type: "tel",
-				value: value || "",
-				placeholder: "13800000000",
-				pattern: "^[0-9+\\-]*$", // Allow only numbers, +, and -
-			},
-		});
-
-		input.addEventListener("input", (e) => {
-			const target = e.target as HTMLInputElement;
-			target.value = target.value.replace(/[^0-9+-]/g, ""); // Keep only numbers, +, and -
-		});
-
-		input.addEventListener("change", async () => {
-			await this.view.updateContactData("phone", input.value);
-		});
-	}
-
-	private createTextField(
-		container: HTMLElement,
-		label: string,
-		value: string
-	) {
-		const input = container.createEl("input", {
-			cls: "contact-field-input",
-			attr: {
-				type: "text",
-				value: value || "",
-				placeholder: "未设置",
-			},
-		});
-
-		input.addEventListener("change", async () => {
-			await this.view.updateContactData(label.toLowerCase(), input.value);
-		});
-	}
 }

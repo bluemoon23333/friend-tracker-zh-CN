@@ -3,10 +3,19 @@ import type { FriendTrackerView } from "./index";
 import type { ContactWithCountdown, SortConfig } from "@/types";
 import { parseBirthday } from "@/utils/birthday";
 
+export const columns: { key: SortConfig["column"]; label: string }[] = [
+	{ key: "name", label: "姓名" },
+	{ key: "age", label: "年龄" },
+	{ key: "birthday", label: "生日" },
+	{ key: "daysUntilBirthday", label: "距生日天数" },
+	{ key: "relationship", label: "关系" },
+	{ key: "lastInteraction", label: "最近互动" },
+];
+
 export class TableView {
 	constructor(private view: FriendTrackerView) {}
 
-	async render(
+	render(
 		container: HTMLElement,
 		contacts: ContactWithCountdown[],
 		sort: SortConfig
@@ -15,7 +24,8 @@ export class TableView {
 		const headerContainer = container.createEl("div", {
 			cls: "friend-tracker-header",
 		});
-		headerContainer.createEl("h2", { text: "好友追踪" });
+		const title = headerContainer.createEl("h2", { text: "好友追踪" });
+		title.createSpan({ text: String(contacts.length) });
 
 		const addButton = headerContainer.createEl("button", {
 			text: "添加联系人",
@@ -39,114 +49,53 @@ export class TableView {
 			return;
 		}
 
-		// Create scrollable container for table
-		const tableContainer = content.createEl("div", {
-			cls: "friend-tracker-table-container",
+		const toolbar = content.createDiv({ cls: "friend-tracker-compact-sort" });
+		const select = toolbar.createEl("select", { attr: { "aria-label": "排序字段" } });
+		for (const { key, label } of columns) {
+			select.createEl("option", { value: key, text: label });
+		}
+		select.value = sort.column;
+		select.addEventListener("change", () => this.view.handleSort(select.value as SortConfig["column"]));
+		const order = toolbar.createEl("button", {
+			text: sort.direction === "asc" ? "↑ 升序" : "↓ 降序",
 		});
+		order.addEventListener("click", () => this.view.handleSort(sort.column));
 
-		// Create table for contacts
-		const table = tableContainer.createEl("table", {
-			cls: "friend-tracker-table",
-		}) as HTMLTableElement;
-
-		this.renderTableHeader(table, sort);
-		this.renderTableRows(table, contacts);
-	}
-
-	private renderTableHeader(table: HTMLTableElement, sort: SortConfig) {
-		const headerRow = table.createEl("tr") as HTMLTableRowElement;
-		const columns: Array<{
-			key: keyof Omit<ContactWithCountdown, "file"> | "actions";
-			label: string;
-			sortable?: boolean;
-		}> = [
-			{ key: "name", label: "姓名", sortable: true },
-			{ key: "age", label: "年龄", sortable: true },
-			{ key: "birthday", label: "生日", sortable: true },
-			{ key: "daysUntilBirthday", label: "距生日天数", sortable: true },
-			{ key: "relationship", label: "关系", sortable: true },
-			{
-				key: "lastInteraction",
-				label: "最近互动",
-				sortable: true,
-			},
-			{ key: "actions", label: "", sortable: false },
-		];
-
-		columns.forEach(({ key, label, sortable }) => {
-			const th = headerRow.createEl("th");
-
-			if (sortable) {
-				const button = th.createEl("button", {
-					cls: "friend-tracker-sort-button",
-				});
-
-				// Add text span
-				button.createEl("span", { text: label });
-
-				// Add sort indicator span
-				button.createEl("span", {
-					cls: "sort-indicator",
-					text:
-						sort.column === key
-							? sort.direction === "asc"
-								? "↑"
-								: "↓"
-							: "",
-				});
-
-				button.addEventListener("click", () => {
-					if (key !== "actions") {
-						this.view.handleSort(
-							key as keyof Omit<ContactWithCountdown, "file">
-						);
-					}
-				});
-			} else {
-				th.setText(label);
-			}
-		});
-	}
-
-	private renderTableRows(
-		table: HTMLTableElement,
-		contacts: ContactWithCountdown[]
-	) {
-		// Sort contacts based on current sort configuration
-		const sortedContacts = this.sortContacts(
-			contacts,
-			this.view.currentSort
-		);
-
-		sortedContacts.forEach((contact) => {
-			const row = table.createEl("tr") as HTMLTableRowElement;
-
-			// Create name cell with click handler
-			const nameCell = this.renderNameCell(contact);
-			row.appendChild(nameCell); // Add the name cell to the row
-			nameCell.addEventListener("click", (e) => {
-				e.stopPropagation(); // Stop event from bubbling
-				this.view.openContact(contact.file);
+		const table = content.createEl("table", { cls: "friend-tracker-table" });
+		const header = table.createEl("thead").createEl("tr");
+		for (const { key, label } of columns) {
+			const th = header.createEl("th");
+			const active = sort.column === key;
+			if (active) th.setAttr("aria-sort", sort.direction === "asc" ? "ascending" : "descending");
+			const button = th.createEl("button", {
+				cls: "friend-tracker-sort-button",
+				text: label + (active ? (sort.direction === "asc" ? " ↑" : " ↓") : ""),
 			});
+			button.addEventListener("click", () => this.view.handleSort(key));
+		}
+		header.createEl("th", { attr: { "aria-label": "操作" } });
+		const body = table.createEl("tbody");
+		this.sortContacts(contacts, sort).forEach((contact) => {
+			const row = body.createEl("tr");
 
-			// Rest of the cells (no click handlers)
-			row.createEl("td", { text: contact.age?.toString() || "—" });
-			row.createEl("td", {
-				text: contact.formattedBirthday || "—",
+			const name = row.createEl("td", { cls: "friend-tracker-name-cell" });
+			const link = name.createEl("button", { cls: "friend-tracker-name" });
+			const days = contact.daysUntilBirthday;
+			if (days === 0) link.createSpan({ text: "🎂" });
+			else if (days !== null && days <= 7) link.createSpan({ cls: "birthday-status-dot" });
+			link.createSpan({ text: contact.name });
+			// 姓名按钮保留键盘操作，整行共用一个点击入口。
+			row.addEventListener("click", () => this.view.openContact(contact.file));
+
+			const field = (cls: string, value?: string | null) => row.createEl("td", {
+				cls: "friend-tracker-" + cls + (value ? "" : " is-missing"),
+				text: value || "—",
 			});
-			row.createEl("td", {
-				text:
-					contact.daysUntilBirthday !== null
-						? `${contact.daysUntilBirthday} 天`
-						: "—",
-			});
-			row.createEl("td", {
-				text: contact.relationship || "—",
-				cls: "friend-tracker-relationship-cell",
-			});
-			const lastInteractionCell = row.createEl("td", {
-				text: contact.lastInteraction || "",
-			});
+			field("age", contact.age?.toString());
+			field("birthday", contact.formattedBirthday);
+			field("days", days === null ? null : days === 0 ? "今天生日" : days === 1 ? "明天生日" : days + " 天后");
+			field("relationship-cell", contact.relationship);
+			const lastInteractionCell = field("last", contact.lastInteraction);
 			if (contact.lastInteraction && contact.lastInteractionSource) {
 				lastInteractionCell.setAttr(
 					"aria-label",
@@ -162,7 +111,7 @@ export class TableView {
 			// Delete button
 			const deleteButton = actionsCell.createEl("button", {
 				cls: "friend-tracker-delete-button",
-				attr: { "aria-label": "删除联系人" },
+				attr: { "aria-label": "删除联系人「" + contact.name + "」" },
 			});
 			setIcon(deleteButton, "trash");
 
@@ -171,33 +120,6 @@ export class TableView {
 				this.view.openDeleteModal(contact.file);
 			});
 		});
-	}
-
-	private renderNameCell(contact: ContactWithCountdown): HTMLElement {
-		const cell = document.createElement("td");
-		cell.className = "friend-tracker-name-cell";
-
-		if (contact.daysUntilBirthday !== null) {
-			if (contact.daysUntilBirthday === 0) {
-				// Birthday today - show cake
-				const indicator = cell.createEl("div", {
-					cls: "table-birthday-indicator birthday-today",
-					text: "🎂",
-				});
-			} else if (contact.daysUntilBirthday <= 7) {
-				// Within a week - show green dot
-				const dotContainer = cell.createEl("div", {
-					cls: "table-birthday-status-dot",
-				});
-				dotContainer.createEl("div", {
-					cls: "table-birthday-status-dot-inner",
-				});
-			}
-		}
-
-		cell.createSpan({ text: contact.name });
-
-		return cell;
 	}
 
 	private sortContacts(contacts: ContactWithCountdown[], sort: SortConfig) {
@@ -255,9 +177,11 @@ export class TableView {
 			const bValue = b[sort.column];
 
 			// Handle null/empty values in sorting
-			if (!aValue && !bValue) return 0;
-			if (!aValue) return 1;
-			if (!bValue) return -1;
+			const emptyA = aValue === null || aValue === "";
+			const emptyB = bValue === null || bValue === "";
+			if (emptyA && emptyB) return 0;
+			if (emptyA) return 1;
+			if (emptyB) return -1;
 
 			// Sort direction
 			const direction = sort.direction === "asc" ? 1 : -1;
